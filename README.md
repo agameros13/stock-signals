@@ -49,29 +49,6 @@ For every stock, the app replays the score over the past two years and checks ho
 
 ---
 
-## Run it on your computer
-
-```bash
-pip install -r requirements.txt
-streamlit run app.py
-```
-
-Run it from inside the project folder. It opens at `http://localhost:8501`.
-
-## Project files
-
-```
-├── app.py                 # the whole app
-├── requirements.txt       # Python packages
-└── .streamlit/
-    └── config.toml        # dark theme
-```
-
-## Deploy for free
-
-1. Push this repo to GitHub.
-2. Go to [share.streamlit.io](https://share.streamlit.io), sign in with GitHub.
-3. Click **Create app**, choose this repo and `app.py`, then **Deploy**.
 
 ## Notes
 
