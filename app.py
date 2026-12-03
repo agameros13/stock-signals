@@ -111,7 +111,8 @@ def get_intraday(sym: str) -> dict:
     except Exception as e:
         return {"err": f"Couldn't load today's prices ({e})"}
     if df is None or df.empty or "Close" not in df:
-        return {"err": "No intraday data"}
+        return {"err": "No intraday prices for this symbol. Mutual funds are only priced once a day, "
+                       "after the market closes."}
     s = df["Close"].dropna()
     last_day = s.index[-1].date()
     s = s[[ts.date() == last_day for ts in s.index]]
@@ -121,10 +122,30 @@ def get_intraday(sym: str) -> dict:
 
 
 @st.cache_data(ttl=86400, show_spinner=False)
+def _fetch_name(sym: str) -> str:
+    # 1) Yahoo's search endpoint: light, and rarely blocked on cloud servers
+    try:
+        for q in yf.Search(sym, max_results=10).quotes:
+            if q.get("symbol", "").upper() == sym.upper():
+                n = q.get("longname") or q.get("shortname")
+                if n:
+                    return n
+    except Exception:
+        pass
+    # 2) Fall back to the (heavier) quote summary
+    try:
+        info = yf.Ticker(sym).info or {}
+        n = info.get("longName") or info.get("shortName")
+        if n:
+            return n
+    except Exception:
+        pass
+    raise LookupError(sym)  # failures are not cached, so it retries next time
+
+
 def lookup_name(sym: str) -> str:
     try:
-        info = yf.Ticker(sym).info
-        return info.get("shortName") or info.get("longName") or ""
+        return _fetch_name(sym)
     except Exception:
         return ""
 
@@ -138,7 +159,7 @@ def search(query: str):
     out, seen = [], set()
     for q in quotes:
         sym = q.get("symbol")
-        if not sym or sym in seen or q.get("quoteType") not in ("EQUITY", "ETF"):
+        if not sym or sym in seen or q.get("quoteType") not in ("EQUITY", "ETF", "MUTUALFUND"):
             continue
         seen.add(sym)
         out.append({"symbol": sym, "name": q.get("longname") or q.get("shortname") or "",
@@ -147,7 +168,13 @@ def search(query: str):
 
 
 def name_of(sym: str) -> str:
-    return ss.names.get(sym) or SECTOR_NAMES.get(sym) or lookup_name(sym)
+    n = ss.names.get(sym) or SECTOR_NAMES.get(sym)
+    if not n:
+        n = lookup_name(sym)
+        if n:
+            ss.names[sym] = n
+            save_state()
+    return n
 
 # ---------------------------------------------------------------- indicators
 def sma(a, n):
@@ -442,7 +469,11 @@ def add_ticker():
     if sym:
         if sym not in ss.watch:
             ss.watch.append(sym)
-            save_state()
+        if not ss.names.get(sym) and sym not in SECTOR_NAMES:
+            found = lookup_name(sym)
+            if found:
+                ss.names[sym] = found
+        save_state()
         ss.wsel = sym
     ss.add_in = ""
 
