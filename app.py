@@ -479,6 +479,7 @@ def add_ticker():
 
 
 def refresh():
+    _market_quotes.clear()
     get_daily.clear()
     get_intraday.clear()
 
@@ -489,14 +490,15 @@ def table_rows(symbols):
         d = get_daily(s)
         a = analyse(tuple(d["closes"])) if "closes" in d else None
         if not a:
-            rows.append({"Ticker": s, "Name": name_of(s), "Price": None, "Change": None, "RSI": None,
+            rows.append({"Ticker": s, "Name": name_of(s), "Price": None, "Chg $": None, "Chg %": None, "RSI": None,
                          "Signal": d.get("err", "Not enough history"), "Score": None})
             continue
         c = d["closes"]
         start = c[max(0, len(c) - 1 - RANGES[ss.rng])]
-        rows.append({"Ticker": s, "Name": name_of(s), "Price": c[-1], "Change": (c[-1] / start - 1) * 100,
+        rows.append({"Ticker": s, "Name": name_of(s), "Price": c[-1], "Chg $": c[-1] - start,
+                     "Chg %": (c[-1] / start - 1) * 100,
                      "RSI": a["sc"]["rsi"], "Signal": label(a["sc"]["score"])[0], "Score": a["sc"]["score"]})
-    df = pd.DataFrame(rows, columns=["Ticker", "Name", "Price", "Change", "RSI", "Signal", "Score"])
+    df = pd.DataFrame(rows, columns=["Ticker", "Name", "Price", "Chg $", "Chg %", "Signal", "Score", "RSI"])
     return df.sort_values("Score", ascending=False, na_position="last").reset_index(drop=True)
 
 
@@ -521,10 +523,13 @@ def show_table(df, key, cols):
         return {"Bullish": f"color:{SKY};font-weight:600", "Bearish": f"color:{PINK};font-weight:600"}.get(v, "")
 
     styled = (df[cols].style
-              .format({"Price": "{:,.2f}", "Change": "{:+.1f}%", "RSI": "{:.0f}"}, na_rep="—")
-              .map(col_change, subset=["Change"])
+              .format({"Price": "{:,.2f}", "Chg $": "{:+,.2f}", "Chg %": "{:+.2f}%", "RSI": "{:.0f}"},
+                      na_rep="—")
+              .map(col_change, subset=["Chg $", "Chg %"])
               .map(col_signal, subset=["Signal"]))
-    config = {"Change": st.column_config.Column(f"{ss.rng} change", help="Price change over the selected range"),
+    span = "today" if ss.rng == "1D" else f"over {ss.rng}"
+    config = {"Chg $": st.column_config.Column(f"{ss.rng} $", help=f"Dollar change {span}"),
+              "Chg %": st.column_config.Column(f"{ss.rng} %", help=f"Percent change {span}"),
               "RSI": st.column_config.Column("RSI", help=TERMS["RSI"]),
               "Signal": st.column_config.Column("Signal", help=TERMS["Bullish / Bearish"])}
     if "Score" in cols:
@@ -685,6 +690,151 @@ def detail(sym, where):
     about(sym, where, d["closes"][-1])
 
 
+# ---------------------------------------------------------------- market overview
+INDEXES = [("^DJI", "Dow Jones"), ("^GSPC", "S&P 500"), ("^IXIC", "Nasdaq")]
+FUTURES = [("YM=F", "Dow futures"), ("ES=F", "S&P futures"), ("NQ=F", "Nasdaq futures")]
+MORE_MARKETS = [("^RUT", "Russell 2000"), ("^VIX", "VIX"), ("^TNX", "10-yr yield"),
+                ("CL=F", "Crude oil"), ("GC=F", "Gold"), ("BTC-USD", "Bitcoin")]
+TERMS.update({
+    "Indexes": "A stock index tracks a group of stocks to show how the market is doing. The Dow Jones follows "
+               "30 large US companies, the S&P 500 follows 500 of the largest, and the Nasdaq Composite "
+               "follows about 3,000 stocks on the Nasdaq exchange and leans heavily on tech.",
+    "Futures": "Contracts that trade almost 24 hours a day, Sunday evening to Friday afternoon, betting on "
+               "where an index will be. Before 9:30 AM ET they hint at whether stocks will open higher or "
+               "lower; during the day they move with the index.",
+    "VIX": "The market's \"fear gauge\": how much movement traders expect in the S&P 500 over the next 30 days. "
+           "Below about 15 is calm, 20–30 is nervous, above 30 is fearful.",
+    "10-yr yield": "The interest rate on 10-year US government bonds. Rising yields make borrowing pricier "
+                   "and often weigh on growth stocks.",
+})
+
+
+@st.cache_data(ttl=120, show_spinner=False)
+def _market_quotes(syms: tuple) -> dict:
+    out = {}
+    try:
+        df = yf.download(list(syms), period="1mo", interval="1d", group_by="ticker",
+                         auto_adjust=False, progress=False, threads=True)
+    except Exception:
+        df = None
+    for s in syms:
+        try:
+            c = df[s]["Close"].dropna()
+        except Exception:
+            try:  # fall back to one symbol at a time
+                c = yf.Ticker(s).history(period="1mo", interval="1d")["Close"].dropna()
+            except Exception:
+                continue
+        if len(c) >= 2:
+            out[s] = {"last": float(c.iloc[-1]), "prev": float(c.iloc[-2]),
+                      "date": c.index[-1].strftime("%Y-%m-%d"), "spark": [float(v) for v in c.values[-22:]]}
+    if not out:
+        raise LookupError("no market data")  # don't cache a failure
+    return out
+
+
+def market_quotes(syms):
+    try:
+        return _market_quotes(tuple(syms))
+    except Exception:
+        return {}
+
+
+def market_open(spx_date):
+    now = pd.Timestamp.now(tz="America/New_York")
+    in_hours = now.weekday() < 5 and (9 * 60 + 30) <= now.hour * 60 + now.minute < 16 * 60
+    # if today's S&P bar is missing during market hours, it's a holiday
+    return in_hours and spx_date == now.strftime("%Y-%m-%d"), now
+
+
+def spark_svg(vals, color):
+    lo, hi = min(vals), max(vals)
+    rng = (hi - lo) or 1
+    pts = " ".join(f"{i / (len(vals) - 1) * 100:.1f},{26 - (v - lo) / rng * 24:.1f}" for i, v in enumerate(vals))
+    return (f"<svg viewBox='0 0 100 28' preserveAspectRatio='none' style='width:100%;height:26px;display:block'>"
+            f"<polyline points='{pts}' fill='none' stroke='{color}' stroke-width='2' "
+            f"vector-effect='non-scaling-stroke'/></svg>")
+
+
+def tiles(items, quotes):
+    cells = []
+    for sym, nm in items:
+        q = quotes.get(sym)
+        if not q:
+            cells.append(f"<div class='mk'><div class='mk-n'>{nm}</div><div class='mk-c'>No data</div></div>")
+            continue
+        ch = q["last"] - q["prev"]
+        pc = ch / q["prev"] * 100
+        col = SKY if ch >= 0 else PINK
+        val = f"{q['last']:.2f}%" if sym == "^TNX" else f"{q['last']:,.2f}"
+        cells.append(f"<div class='mk'><div class='mk-n'>{nm}</div><div class='mk-v'>{val}</div>"
+                     f"<div class='mk-c' style='color:{col}'>{'▲' if ch >= 0 else '▼'} {ch:+,.2f} ({pc:+.2f}%)</div>"
+                     f"{spark_svg(q['spark'], col)}</div>")
+    return "<div class='mk-grid'>" + "".join(cells) + "</div>"
+
+
+MARKET_CSS = f"""<style>
+.mk-grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:4px 0 10px}}
+.mk{{background:rgba(255,255,255,.04);border:1px solid {LINE};border-radius:12px;padding:10px 12px}}
+.mk-n{{font-size:13px;color:{MUTE}}}
+.mk-v{{font-size:20px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.3}}
+.mk-c{{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;margin-bottom:4px;white-space:nowrap}}
+@media(max-width:640px){{.mk-grid{{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}}
+.mk{{padding:8px}}.mk-v{{font-size:16px}}.mk-c{{font-size:11px;white-space:normal}}}}
+</style>"""
+
+
+def market_overview():
+    quotes = market_quotes([s for s, _ in INDEXES + FUTURES])
+    with st.container(border=True):
+        if not quotes:
+            st.caption("Market overview isn't available right now. Try Refresh in a minute.")
+            return
+        spx = quotes.get("^GSPC", {})
+        is_open, now = market_open(spx.get("date", ""))
+
+        def avg(items):
+            v = [(quotes[s]["last"] / quotes[s]["prev"] - 1) * 100 for s, _ in items if s in quotes]
+            return sum(v) / len(v) if v else None
+
+        idx, fut = avg(INDEXES), avg(FUTURES)
+        mood = ("Up", SKY) if idx is not None and idx > 0.25 else \
+               ("Down", PINK) if idx is not None and idx < -0.25 else ("Mixed", MUTE)
+        if fut is None:
+            fut_line = ""
+        elif is_open:
+            fut_line = f"Futures {'+' if fut >= 0 else ''}{fut:.2f}% today."
+        else:
+            way = "higher" if fut > 0.1 else "lower" if fut < -0.1 else "a flat"
+            fut_line = f"Futures {'+' if fut >= 0 else ''}{fut:.2f}%, pointing to {way} open."
+        status = "Market open" if is_open else "Market closed"
+        st.markdown(
+            MARKET_CSS +
+            f"<div style='display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-bottom:6px'>"
+            f"<span style='font-size:20px;font-weight:600'>Market overview</span>"
+            f"<span style='background:{mood[1]};color:#0a2540;padding:2px 12px;border-radius:99px;"
+            f"font-weight:700;font-size:13px'>Stocks: {mood[0]}"
+            f"{f' {idx:+.2f}%' if idx is not None else ''}</span>"
+            f"<span style='color:{MUTE};font-size:13px'>{status} · {now:%a %b %d}, "
+            f"{now.strftime('%I:%M %p').lstrip('0')} ET</span></div>"
+            f"<div style='color:{MUTE};font-size:14px;margin-bottom:8px'>{fut_line}</div>",
+            unsafe_allow_html=True)
+        st.markdown(tiles(INDEXES, quotes), unsafe_allow_html=True)
+        st.markdown(tiles(FUTURES, quotes), unsafe_allow_html=True)
+        c1, c2 = st.columns([1, 1])
+        with c1.popover("What are indexes and futures?", type="tertiary"):
+            define("Indexes")
+            define("Futures")
+        more = c2.expander("More markets", key="more_mk", on_change="rerun")
+        with more:
+            if more.open:
+                mq = market_quotes([s for s, _ in MORE_MARKETS])
+                st.markdown(MARKET_CSS + tiles(MORE_MARKETS, mq), unsafe_allow_html=True)
+                with st.popover("What are VIX and the 10-yr yield?", type="tertiary"):
+                    define("VIX")
+                    define("10-yr yield")
+        st.caption("Changes are from the previous close. Data from Yahoo Finance, can be delayed by up to 15 minutes.")
+
 # ---------------------------------------------------------------- page
 try:
     _light = st.context.theme.type == "light"
@@ -694,6 +844,8 @@ if _light:
     st.info(f"**Dark theme is ready.** Stop the app (Ctrl+C in the terminal), then start it again from its "
             f"folder: `cd {Path(__file__).parent}` and `streamlit run app.py`. If it's still light, open the "
             f"⋮ menu (top right) → Settings → choose Dark.")
+market_overview()
+
 top_l, top_r = st.columns([3, 1], vertical_alignment="center")
 with top_l:
     st.segmented_control("View", ["Watchlist", "Browse"], key="view", label_visibility="collapsed")
@@ -716,7 +868,7 @@ if ss.view == "Watchlist":
         if wdf.empty:
             st.write("Your watchlist is empty. Add a ticker above or find one in Browse.")
         else:
-            show_table(wdf, "wt", ["Ticker", "Name", "Price", "Change", "RSI", "Signal", "Score"])
+            show_table(wdf, "wt", ["Ticker", "Name", "Price", "Chg $", "Chg %", "Signal", "Score", "RSI"])
 else:
     with st.spinner("Loading sector…"):
         cdf = table_rows([s for s, _ in SECTORS[ss.sector]])
@@ -744,7 +896,7 @@ else:
     with st.container(border=True):
         st.subheader("Browse by sector")
         st.segmented_control("Sector", list(SECTORS), key="sector", label_visibility="collapsed")
-        show_table(cdf, f"ct_{ss.sector}", ["Ticker", "Name", "Price", "Change", "Signal", "Score"])
+        show_table(cdf, f"ct_{ss.sector}", ["Ticker", "Name", "Price", "Chg $", "Chg %", "Signal", "Score"])
 
 with st.expander("Glossary: what the terms mean"):
     for t in TERMS:
