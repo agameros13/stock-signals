@@ -65,6 +65,24 @@ TERMS.update(  # market terms
                    "and often weigh on growth stocks.",
 })
 
+TERMS.update({  # My Plan terms
+    "XGBoost": "A machine-learning method that builds hundreds of small decision trees, each one correcting "
+               "the mistakes of the ones before. Here it looks at a stock's recent behaviour (returns, "
+               "volatility, RSI, MACD, moving averages) and guesses next month's return.",
+    "Out-of-sample test": "Checking a model on data it never saw while learning. The app trains on the "
+                          "first 80% of the stock's history and grades it on the most recent 20%, which "
+                          "is the only fair way to see whether it would have helped.",
+    "Volatility": "How much the price swings, as a yearly percentage. 20% is typical for a big, steady "
+                  "company; 50%+ means very large ups and downs. Higher volatility widens the range of "
+                  "possible outcomes.",
+    "Monte Carlo simulation": "Running thousands of possible futures with random ups and downs that match "
+                              "the basket's past behaviour, then looking at the spread of results. It "
+                              "shows a range, not a promise.",
+    "Diversification": "Spreading money across several stocks so one bad company hurts less. A basket of "
+                       "different industries usually has lower volatility than any single stock in it.",
+})
+
+
 PART_TERMS = {
     "Price vs 50-day": ("50-day average", "+15 if the price is above its 50-day average, −15 if below."),
     "50 vs 200-day": ("Golden cross / death cross", "+20 if the 50-day average is above the 200-day, −20 if below."),

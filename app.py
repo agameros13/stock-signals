@@ -17,10 +17,13 @@ Code layout (all files sit next to each other):
     state.py        watchlist saving (WatchlistStore), selections, button actions
     charts.py       Plotly charts
     theme.py        dark theme setup
-    market.py       market overview strip
+    market.py       market overview strip (Home tab)
+    forecast.py     XGBoost next-month forecast and its out-of-sample test
+    planner.py      wealth projection (Monte Carlo simulation)
+    plan_view.py    My Plan tab
     detail.py       stock panel: chart, score, About section
     tables.py       watchlist and sector tables
-    views.py        Watchlist and Browse pages, glossary
+    views.py        Home and Browse pages, glossary
 """
 from pathlib import Path
 
@@ -28,26 +31,28 @@ import streamlit as st
 
 st.set_page_config(page_title="Stock Signals", layout="wide")
 
-from state import init_state, refresh, ss  # noqa: E402
-from theme import ensure_theme_file, light_theme_notice  # noqa: E402
-from market import market_overview  # noqa: E402
-from views import browse_view, glossary_footer, watchlist_view  # noqa: E402
+from plan_view import plan_view  # noqa: E402
+from state import VIEWS, init_state, refresh, ss  # noqa: E402
+from theme import ensure_theme_file, inject_css, light_theme_notice  # noqa: E402
+from views import browse_view, glossary_footer, home_view  # noqa: E402
 
 APP_DIR = Path(__file__).parent
 
 ensure_theme_file(APP_DIR)
+inject_css()
 init_state()
 light_theme_notice(APP_DIR)
-market_overview()
 
 top_l, top_r = st.columns([3, 1], vertical_alignment="center")
 with top_l:
-    st.segmented_control("View", ["Watchlist", "Browse"], key="view", label_visibility="collapsed")
+    st.segmented_control("Page", VIEWS, key="view", label_visibility="collapsed")
 top_r.button("Refresh", on_click=refresh, width="stretch")
 
-if ss.view == "Watchlist":
-    watchlist_view()
-else:
+if ss.view == "Home":
+    home_view()
+elif ss.view == "Browse":
     browse_view()
+else:
+    plan_view()
 
 glossary_footer()

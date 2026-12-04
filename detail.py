@@ -80,7 +80,7 @@ def detail(sym, where):
         with ctrl:
             st.segmented_control("Range", list(RANGES), key="rng", label_visibility="collapsed")
             in_w = sym in ss.watch
-            st.button("★ In watchlist" if in_w else "☆ Add to watchlist", key=f"wb_{where}",
+            st.button("★ Favorite" if in_w else "☆ Add to favorites", key=f"wb_{where}",
                       on_click=toggle_watch, args=(sym,), type="secondary" if in_w else "primary")
         a = analyse(tuple(d["closes"])) if "closes" in d else None
         if not a:

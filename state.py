@@ -7,9 +7,10 @@ from pathlib import Path
 import streamlit as st
 
 from config import DEFAULT_WATCH, SECTOR_NAMES
-from data import _market_quotes, get_daily, get_intraday, lookup_name
+from data import _get_long, _market_quotes, get_daily, get_intraday, lookup_name
 
 ss = st.session_state
+VIEWS = ["Home", "Browse", "My Plan"]
 
 
 class WatchlistStore:
@@ -45,10 +46,12 @@ def init_state():
         ss.watch, ss.names = store.load()
         ss.wsel = ss.watch[0] if ss.watch else None
         ss.bsel = None
-        ss.view, ss.rng, ss.sector = "Watchlist", "6M", "Tech"
+        ss.view, ss.rng, ss.sector = "Home", "6M", "Tech"
         ss.keep50 = ss.keep200 = True
     # segmented controls return None if the active option is tapped again
-    for key, fallback in (("view", "Watchlist"), ("rng", "6M"), ("sector", "Tech")):
+    if ss.get("view") not in (None, *VIEWS):  # e.g. "Watchlist" from an older version
+        ss.view = "Home"
+    for key, fallback in (("view", "Home"), ("rng", "6M"), ("sector", "Tech")):
         if not ss.get(key):
             ss[key] = ss.get(f"_last_{key}", fallback)
         ss[f"_last_{key}"] = ss[key]
@@ -70,7 +73,7 @@ def pick(sym, name=""):
     if name:
         ss.names[sym] = name
         save_state()
-    if ss.view == "Watchlist":
+    if ss.view == "Home":
         ss.wsel = sym
     else:
         ss.bsel = sym
@@ -102,5 +105,6 @@ def add_ticker():
 
 def refresh():
     _market_quotes.clear()
+    _get_long.clear()
     get_daily.clear()
     get_intraday.clear()

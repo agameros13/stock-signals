@@ -2,7 +2,7 @@
 
 A web app that tracks stocks, ETFs and mutual funds and scores each one on common technical signals: trend, momentum and RSI. You can see at a glance which ones are leaning bullish or bearish, and why.
 
-Built with **Python**, **Streamlit**, **yfinance** (Yahoo Finance data) and **Plotly**. No API key needed.
+Built with **Python**, **Streamlit**, **yfinance** (Yahoo Finance data), **Plotly** and **XGBoost**. No API key needed.
 
 > ⚠️ For learning and research only. The signal score describes recent price behaviour; it does not predict the future and is not financial advice.
 
@@ -10,11 +10,14 @@ Built with **Python**, **Streamlit**, **yfinance** (Yahoo Finance data) and **Pl
 
 ## Features
 
+**Home**
+- Market overview plus your favorite stocks
+
 **Market overview**
 - Dow Jones, S&P 500 and Nasdaq plus their futures, with point and % changes and a one-month trend line
 - An at-a-glance outlook, market open/closed status, and more markets (VIX, 10-yr yield, oil, gold, Bitcoin)
 
-**Watchlist**
+**Favorites**
 - Add any ticker and see its price, $ and % change over the selected range, signal, score and RSI
 - Ranked from most bullish to most bearish
 - Tap a row to open its chart and full breakdown
@@ -46,6 +49,13 @@ Built with **Python**, **Streamlit**, **yfinance** (Yahoo Finance data) and **Pl
 **Track record (back-test)**
 For every stock, the app replays the score over the past two years and checks how often a Bullish reading was followed by a higher price 20 trading days later, compared with how often the stock rose on any day. This makes it clear whether the signal has actually helped for that stock.
 
+**My Plan**
+- Build a basket of one or more stocks (equal or custom split)
+- Sliders for how much to put down, optional monthly additions, and how many years
+- A Monte Carlo projection showing the middle outcome and likely range, toned down toward a typical market return
+- An **XGBoost** model forecasts each stock's next-month return and is graded on recent years it never saw. It only nudges the first year of the projection if it beat simple guessing
+- ⚠️ Not a reliable prediction: a learning tool only
+
 **Learn as you go**
 - An **About** section for each stock: what the company does, sector, market cap, P/E, EPS, dividend yield, beta and more
 - Tap any term (MACD, RSI, P/E, beta…) for a plain-English definition
@@ -75,11 +85,14 @@ Run it from inside the project folder. It opens at `http://localhost:8501`.
 ├── glossary.py         # definitions shown when a term is tapped
 ├── state.py            # watchlist saving (WatchlistStore), selections, button actions
 ├── charts.py           # Plotly charts
-├── theme.py            # dark theme setup
+├── theme.py            # dark theme, smooth scrolling and fade-ins
 ├── market.py           # market overview strip
 ├── detail.py           # stock panel: chart, score, About section
 ├── tables.py           # watchlist and sector tables
-└── views.py            # Watchlist and Browse pages, glossary
+├── views.py            # Home and Browse pages, glossary
+├── forecast.py         # XGBoost next-month forecast + out-of-sample test
+├── planner.py          # wealth projection (Monte Carlo)
+└── plan_view.py        # My Plan tab
 ```
 
 ## Deploy for free

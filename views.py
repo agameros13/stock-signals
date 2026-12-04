@@ -1,4 +1,4 @@
-"""The two pages (Watchlist and Browse) and the glossary footer."""
+"""The Home and Browse pages and the glossary footer. (My Plan lives in plan_view.py.)"""
 from __future__ import annotations
 
 import streamlit as st
@@ -8,10 +8,12 @@ from data import search
 from glossary import TERMS, define
 from state import add_ticker, pick, ss
 from detail import detail
+from market import market_overview
 from tables import selected_from, show_table, table_rows
 
 
-def watchlist_view():
+def home_view():
+    market_overview()
     with st.spinner("Loading prices…"):
         wdf = table_rows(ss.watch)
     tapped = selected_from(wdf, "wt")
@@ -20,13 +22,13 @@ def watchlist_view():
     if ss.wsel:
         detail(ss.wsel, "w")
     with st.container(border=True):
-        st.subheader("Watchlist")
+        st.subheader("Your favorite stocks")
         with st.form("add_form", clear_on_submit=False, border=False):
             f1, f2 = st.columns([3, 1], vertical_alignment="bottom")
             f1.text_input("Add ticker", key="add_in", placeholder="e.g. NVDA", label_visibility="collapsed")
             f2.form_submit_button("Add", on_click=add_ticker, width="stretch")
         if wdf.empty:
-            st.write("Your watchlist is empty. Add a ticker above or find one in Browse.")
+            st.write("No favorites yet. Add a ticker above, or find one in Browse and tap ☆ Add to favorites.")
         else:
             show_table(wdf, "wt", ["Ticker", "Name", "Price", "Chg $", "Chg %", "Signal", "Score", "RSI"])
 
@@ -67,3 +69,4 @@ def glossary_footer():
             define(t)
     st.caption("Prices: Yahoo Finance via yfinance, daily closes and 5-minute bars. "
                "Scores are technical signals, not predictions, and not financial advice.")
+    st.markdown("<a class='to-top' href='#app-top'>↑ Back to top</a>", unsafe_allow_html=True)

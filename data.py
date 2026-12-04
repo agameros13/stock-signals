@@ -122,3 +122,20 @@ def market_quotes(syms):
         return _market_quotes(tuple(syms))
     except Exception:
         return {}
+
+
+@st.cache_data(ttl=86400, show_spinner=False)
+def _get_long(sym: str) -> dict:
+    df = yf.Ticker(sym).history(period="10y", interval="1d", auto_adjust=True)
+    if df is None or df.empty or "Close" not in df:
+        raise LookupError(sym)  # don't cache a failure
+    s = df["Close"].dropna()
+    return {"dates": [d.strftime("%Y-%m-%d") for d in s.index], "closes": [float(v) for v in s.values]}
+
+
+def get_long(sym: str) -> dict:
+    """Up to 10 years of daily closes, used to train the forecast model and size the projection."""
+    try:
+        return _get_long(sym)
+    except Exception:
+        return {"err": f"Couldn't load long-term prices for {sym}"}
