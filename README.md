@@ -10,8 +10,12 @@ Built with **Python**, **Streamlit**, **yfinance** (Yahoo Finance data) and **Pl
 
 ## Features
 
+**Market overview**
+- Dow Jones, S&P 500 and Nasdaq plus their futures, with point and % changes and a one-month trend line
+- An at-a-glance outlook, market open/closed status, and more markets (VIX, 10-yr yield, oil, gold, Bitcoin)
+
 **Watchlist**
-- Add any ticker and see its price, change over the selected range, RSI, signal and score
+- Add any ticker and see its price, $ and % change over the selected range, signal, score and RSI
 - Ranked from most bullish to most bearish
 - Tap a row to open its chart and full breakdown
 
@@ -49,6 +53,41 @@ For every stock, the app replays the score over the past two years and checks ho
 
 ---
 
+## Run it on your computer
+
+```bash
+pip install -r requirements.txt
+streamlit run app.py
+```
+
+Run it from inside the project folder. It opens at `http://localhost:8501`.
+
+## Project files
+
+```
+├── app.py                    # puts the page together (run this)
+├── requirements.txt          # Python packages
+├── .streamlit/config.toml    # dark theme
+└── stocktracker/
+    ├── config.py             # colours, ranges, sectors, market symbols
+    ├── data.py               # Yahoo Finance downloads (cached)
+    ├── indicators.py         # moving averages, RSI, MACD, signal score, back-test
+    ├── glossary.py           # definitions shown when a term is tapped
+    ├── state.py              # watchlist saving (WatchlistStore), selections, button actions
+    ├── charts.py             # Plotly charts
+    ├── theme.py              # dark theme setup
+    └── ui/
+        ├── market.py         # market overview strip
+        ├── detail.py         # stock panel: chart, score, About section
+        ├── tables.py         # watchlist and sector tables
+        └── views.py          # Watchlist and Browse pages, glossary
+```
+
+## Deploy for free
+
+1. Push this repo to GitHub.
+2. Go to [share.streamlit.io](https://share.streamlit.io), sign in with GitHub.
+3. Click **Create app**, choose this repo and `app.py`, then **Deploy**.
 
 ## Notes
 
