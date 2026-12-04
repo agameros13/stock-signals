@@ -11,7 +11,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 import streamlit as st
-from xgboost import XGBRegressor
+import xgboost as xgb
 
 from indicators import rsi
 
@@ -52,11 +52,26 @@ def build_features(c: pd.Series) -> pd.DataFrame:
     return f
 
 
-def _model() -> XGBRegressor:
-    # Small, heavily regularised trees: with noisy data, a simple model overfits less.
-    return XGBRegressor(n_estimators=300, max_depth=3, learning_rate=0.03, subsample=0.8,
-                        colsample_bytree=0.8, min_child_weight=20, reg_lambda=1.0,
-                        random_state=42, n_jobs=2)
+# Small, heavily regularised trees: with noisy data, a simple model overfits less.
+# (Uses XGBoost's own training API, so scikit-learn isn't needed.)
+PARAMS = {"objective": "reg:squarederror", "max_depth": 3, "eta": 0.03, "subsample": 0.8,
+          "colsample_bytree": 0.8, "min_child_weight": 20, "lambda": 1.0, "seed": 42, "nthread": 2}
+ROUNDS = 300
+
+
+def _fit(X: pd.DataFrame, y: pd.Series) -> xgb.Booster:
+    return xgb.train(PARAMS, xgb.DMatrix(X, label=y), num_boost_round=ROUNDS)
+
+
+def _predict(model: xgb.Booster, X: pd.DataFrame) -> np.ndarray:
+    return model.predict(xgb.DMatrix(X))
+
+
+def _importance(model: xgb.Booster, cols: list[str]) -> dict[str, float]:
+    """Share of the model's total gain from each feature (unused features get 0)."""
+    gain = model.get_score(importance_type="gain")
+    total = sum(gain.values()) or 1.0
+    return {FEATURES[c]: float(gain.get(c, 0.0) / total) for c in cols}
 
 
 @st.cache_data(ttl=86400, show_spinner=False)
@@ -74,8 +89,8 @@ def train_forecast(sym: str, dates: tuple, closes: tuple) -> dict | None:
     # horizon stops the training targets from overlapping the test period.
     split = int(len(labeled) * 0.8)
     train, test = labeled.iloc[:split - HORIZON], labeled.iloc[split:]
-    m = _model().fit(train[cols], train["target"])
-    pred, actual = m.predict(test[cols]), test["target"].to_numpy()
+    m = _fit(train[cols], train["target"])
+    pred, actual = _predict(m, test[cols]), test["target"].to_numpy()
     hit = float(np.mean(np.sign(pred) == np.sign(actual)))
     up_share = float(np.mean(actual > 0))
     baseline = max(up_share, 1 - up_share)  # best you'd do by always guessing the same direction
@@ -83,9 +98,9 @@ def train_forecast(sym: str, dates: tuple, closes: tuple) -> dict | None:
     # 0 = no evidence the model helps; it must beat guessing by 2+ points to count
     skill = max(0.0, corr) if hit > baseline + 0.02 else 0.0
 
-    final = _model().fit(labeled[cols], labeled["target"])
+    final = _fit(labeled[cols], labeled["target"])
     latest = f.loc[has_features, cols].iloc[[-1]]
-    forecast = float(final.predict(latest)[0])
+    forecast = float(_predict(final, latest)[0])
 
     logr = np.log(c).diff().dropna()
     step = max(1, len(test) // 250)  # keep the test chart light
@@ -93,7 +108,7 @@ def train_forecast(sym: str, dates: tuple, closes: tuple) -> dict | None:
         "forecast": forecast,                       # next-month log return
         "hit": hit, "baseline": baseline, "corr": corr, "skill": skill,
         "n_test": len(test), "test_from": test.index[0].strftime("%b %Y"),
-        "importance": {FEATURES[k]: float(v) for k, v in zip(cols, final.feature_importances_)},
+        "importance": _importance(final, cols),
         "hist_return": float(logr.mean() * 252),    # average yearly log return
         "volatility": float(logr.std() * np.sqrt(252)),
         "years": len(c) / 252,
