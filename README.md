@@ -65,22 +65,21 @@ Run it from inside the project folder. It opens at `http://localhost:8501`.
 ## Project files
 
 ```
-├── app.py                    # puts the page together (run this)
-├── requirements.txt          # Python packages
-├── .streamlit/config.toml    # dark theme
-└── stocktracker/
-    ├── config.py             # colours, ranges, sectors, market symbols
-    ├── data.py               # Yahoo Finance downloads (cached)
-    ├── indicators.py         # moving averages, RSI, MACD, signal score, back-test
-    ├── glossary.py           # definitions shown when a term is tapped
-    ├── state.py              # watchlist saving (WatchlistStore), selections, button actions
-    ├── charts.py             # Plotly charts
-    ├── theme.py              # dark theme setup
-    └── ui/
-        ├── market.py         # market overview strip
-        ├── detail.py         # stock panel: chart, score, About section
-        ├── tables.py         # watchlist and sector tables
-        └── views.py          # Watchlist and Browse pages, glossary
+├── app.py              # puts the page together (run this)
+├── requirements.txt    # Python packages
+├── .streamlit/
+│   └── config.toml     # dark theme
+├── config.py           # colours, ranges, sectors, market symbols
+├── data.py             # Yahoo Finance downloads (cached)
+├── indicators.py       # moving averages, RSI, MACD, signal score, back-test
+├── glossary.py         # definitions shown when a term is tapped
+├── state.py            # watchlist saving (WatchlistStore), selections, button actions
+├── charts.py           # Plotly charts
+├── theme.py            # dark theme setup
+├── market.py           # market overview strip
+├── detail.py           # stock panel: chart, score, About section
+├── tables.py           # watchlist and sector tables
+└── views.py            # Watchlist and Browse pages, glossary
 ```
 
 ## Deploy for free

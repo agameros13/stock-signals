@@ -6,8 +6,8 @@ from pathlib import Path
 
 import streamlit as st
 
-from .config import DEFAULT_WATCH, SECTOR_NAMES
-from .data import _market_quotes, get_daily, get_intraday, lookup_name
+from config import DEFAULT_WATCH, SECTOR_NAMES
+from data import _market_quotes, get_daily, get_intraday, lookup_name
 
 ss = st.session_state
 
@@ -32,7 +32,7 @@ class WatchlistStore:
             pass  # read-only hosting: the watchlist still lasts for this session
 
 
-store = WatchlistStore(Path(__file__).resolve().parent.parent / "watchlist.json")
+store = WatchlistStore(Path(__file__).resolve().parent / "watchlist.json")
 
 
 def save_state():

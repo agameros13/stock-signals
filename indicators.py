@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import streamlit as st
 
-from .config import MUTE, PINK, SKY
+from config import MUTE, PINK, SKY
 
 
 def sma(a, n):

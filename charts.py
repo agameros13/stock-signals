@@ -5,8 +5,8 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from .config import LINE, MUTE, PINK, RANGES, SKY
-from .state import ss
+from config import LINE, MUTE, PINK, RANGES, SKY
+from state import ss
 
 
 def base_layout(fig, lo, hi):
