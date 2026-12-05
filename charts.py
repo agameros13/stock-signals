@@ -138,24 +138,3 @@ def importance_chart(importance):
     fig.update_xaxes(ticksuffix="%", gridcolor=C.line, griddash="dot", title_text="How much the model relied on it")
     return fig
 
-
-def model_compare_chart(df):
-    """Direction accuracy per model on unseen years, with the always-up guess marked."""
-    d = df.iloc[::-1]
-    colors = [C.mute if k == "baseline" else C.accent for k in d["key"]]
-    names = ["Baseline (average)" if k == "baseline" else m for k, m in zip(d["key"], d["Model"])]
-    fig = go.Figure(go.Bar(x=d["Direction right"], y=names, orientation="h", marker_color=colors,
-                           text=[f"{v:.1f}%" for v in d["Direction right"]], textposition="outside",
-                           hovertemplate="%{y}: %{x:.1f}% right<extra></extra>"))
-    guess = float(df["Always-up guess"].iloc[0])
-    fig.add_vline(x=guess, line=dict(color=C.down, dash="dash", width=1.5),
-                  annotation_text=f"Always-up guess {guess:.0f}%", annotation_position="top",
-                  annotation_font=dict(color=C.down, size=12))
-    _plan_layout(fig, 300)
-    lo = max(0.0, min(df["Direction right"].min(), guess) - 10)
-    hi = min(100.0, max(df["Direction right"].max(), guess) + 8)
-    fig.update_layout(showlegend=False, hovermode="closest", margin=dict(l=10, r=10, t=30, b=10))
-    fig.update_yaxes(side="left", showgrid=False, automargin=True, ticksuffix="  ", tickfont=dict(color=C.ink))
-    fig.update_xaxes(range=[lo, hi], ticksuffix="%", gridcolor=C.line, griddash="dot", automargin=True,
-                     title_text="Direction right on unseen years", title_standoff=12)
-    return fig

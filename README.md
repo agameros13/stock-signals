@@ -2,7 +2,7 @@
 
 A web app that tracks stocks, ETFs and mutual funds and scores each one on common technical signals: trend, momentum and RSI. You can see at a glance which ones are leaning bullish or bearish, and why.
 
-Built with **Python**, **Streamlit**, **yfinance** (Yahoo Finance data), **Plotly**, **XGBoost** and **LightGBM**. No API key needed.
+Built with **Python**, **Streamlit**, **yfinance** (Yahoo Finance data), **Plotly** and **XGBoost**. No API key needed.
 
 > ⚠️ For learning and research only. The signal score describes recent price behaviour; it does not predict the future and is not financial advice.
 
@@ -53,8 +53,7 @@ For every stock, the app replays the score over the past two years and checks ho
 - Build a basket of one or more stocks (equal or custom split)
 - Sliders for how much to put down, optional monthly additions, and how many years
 - A Monte Carlo projection showing the middle outcome and likely range, toned down toward a typical market return
-- Four models (**XGBoost**, **LightGBM**, **random forest**, **ridge regression**) forecast each stock's next-month return and are graded on recent years they never saw
-- **Which model predicts best?** compares them side by side against a simple baseline (always predict the average), and you choose which model drives the plan. A model only nudges the first year of the projection if it beat simple guessing
+- An **XGBoost** model forecasts each stock's next-month return and is graded on recent years it never saw. It only nudges the first year of the projection if it beat simple guessing
 - ⚠️ Not a reliable prediction: a learning tool only
 
 **Themes**
@@ -83,7 +82,6 @@ Run it from inside the project folder. It opens at `http://localhost:8501`.
 ```
 ├── app.py              # puts the page together (run this)
 ├── requirements.txt    # Python packages
-├── packages.txt        # system library LightGBM needs on Streamlit Cloud
 ├── .streamlit/
 │   └── config.toml     # dark theme
 ├── config.py           # theme palettes, ranges, sectors, market symbols
@@ -97,7 +95,7 @@ Run it from inside the project folder. It opens at `http://localhost:8501`.
 ├── detail.py           # stock panel: chart, score, About section
 ├── tables.py           # watchlist and sector tables
 ├── views.py            # Home and Browse pages, glossary
-├── forecast.py         # XGBoost, LightGBM, random forest, ridge: forecasts + out-of-sample tests
+├── forecast.py         # XGBoost next-month forecast + out-of-sample test
 ├── planner.py          # wealth projection (Monte Carlo)
 └── plan_view.py        # My Plan tab
 ```

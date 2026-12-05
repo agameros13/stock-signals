@@ -78,18 +78,6 @@ TERMS.update({  # My Plan terms
     "Monte Carlo simulation": "Running thousands of possible futures with random ups and downs that match "
                               "the basket's past behaviour, then looking at the spread of results. It "
                               "shows a range, not a promise.",
-    "LightGBM": "Microsoft's version of gradient-boosted trees, like XGBoost. It grows trees leaf by leaf "
-                "instead of level by level, which makes it fast and often slightly more accurate, but also "
-                "a bit quicker to overfit.",
-    "Random forest": "Hundreds of decision trees, each trained on a random sample of the data and "
-                     "features, with their predictions averaged. Unlike boosting, the trees don't correct "
-                     "each other, which makes it steadier and harder to overfit.",
-    "Ridge regression": "A straight-line (linear) model that adds up the features with weights, while "
-                        "shrinking weak signals toward zero. Simple, fast and hard to fool, so it's a strong "
-                        "benchmark for noisy data like stock returns.",
-    "Baseline": "The simplest possible forecast: always predict the average monthly return seen in "
-                "training (which means always guessing \"up\" for most stocks). A model is only useful if "
-                "it beats this on data it never saw.",
     "Diversification": "Spreading money across several stocks so one bad company hurts less. A basket of "
                        "different industries usually has lower volatility than any single stock in it.",
 })
