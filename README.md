@@ -54,6 +54,7 @@ For every stock, the app replays the score over the past two years and checks ho
 - Sliders for how much to put down, optional monthly additions, and how many years
 - A Monte Carlo projection showing the middle outcome and likely range, toned down toward a typical market return
 - An **XGBoost** model forecasts each stock's next-month return and is graded on recent years it never saw. It only nudges the first year of the projection if it beat simple guessing
+- A **How this plan is calculated** dropdown: the flow, step by step, with a formula for each step
 - ⚠️ Not a reliable prediction: a learning tool only
 
 **Themes**
@@ -97,7 +98,8 @@ Run it from inside the project folder. It opens at `http://localhost:8501`.
 ├── views.py            # Home and Browse pages, glossary
 ├── forecast.py         # XGBoost next-month forecast + out-of-sample test
 ├── planner.py          # wealth projection (Monte Carlo)
-└── plan_view.py        # My Plan tab
+├── plan_view.py        # My Plan tab
+└── plan_math.py        # the formulas behind My Plan, step by step
 ```
 
 ## Deploy for free

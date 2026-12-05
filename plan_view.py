@@ -9,7 +9,8 @@ from config import C, SECTOR_NAMES
 from data import get_long
 from forecast import train_forecast
 from glossary import define
-from planner import MARKET_RETURN, MAX_RETURN, SHRINK, basket_history, expected_return, model_tilt, project
+from plan_math import render_calculation
+from planner import basket_history, expected_return, model_tilt, project
 from state import name_of, ss
 from theme import table_color
 
@@ -214,21 +215,5 @@ def plan_view():
                 st.plotly_chart(importance_chart(fc["importance"]), theme=None, width="stretch",
                                 config={"displayModeBar": False}, key="plan_imp_chart")
 
-    with st.expander("How this plan is calculated"):
-        st.markdown(f"""
-1. **History.** The app downloads up to 10 years of daily prices for each stock and combines them into
-   your basket, rebalanced to your chosen shares every month.
-2. **Toning it down.** Past winners rarely repeat their best years, so the basket's average yearly return
-   is blended {SHRINK:.0%} history / {1 - SHRINK:.0%} market with a typical stock-market return of about
-   {MARKET_RETURN:.0%} a year, and capped between −5% and +{MAX_RETURN:.0%}.
-3. **XGBoost.** For each stock, an XGBoost model learns from 12 chart features (returns, volatility, RSI,
-   MACD, moving averages, distance from the 52-week high) to predict the next month's return. It is graded on
-   the most recent ~20% of history it never saw. If it beat simply guessing the usual direction by at least 2 points, it may nudge
-   the **first year** of the projection, scaled by how well it did. Otherwise it's ignored.
-4. **Simulation.** {3000:,} possible futures are simulated month by month with random ups and downs that
-   match the basket's volatility. The chart shows the middle outcome and the ranges most futures fall in.
-
-**Limits:** it ignores fees, taxes, inflation, dividends paid out, and events that never happened in the
-last 10 years. The past does not guarantee the future.
-""")
+    render_calculation()
     st.caption("Not financial advice. For learning only.")
