@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import streamlit as st
 
-from config import MUTE, PINK, SKY
+from config import C
 
 
 def sma(a, n):
@@ -120,10 +120,10 @@ def analyse(closes: tuple):
 
 def label(score):
     if score >= 30:
-        return "Bullish", SKY
+        return "Bullish", C.up
     if score <= -30:
-        return "Bearish", PINK
-    return "Neutral", MUTE
+        return "Bearish", C.down
+    return "Neutral", C.mute
 
 
 def prev_close(daily, intra):

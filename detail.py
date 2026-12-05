@@ -4,7 +4,7 @@ from __future__ import annotations
 import streamlit as st
 
 from charts import daily_chart, hhmm, intraday_chart
-from config import MUTE, PINK, RANGES, SKY
+from config import C, RANGES
 from data import company_info, get_daily, get_intraday
 from glossary import PART_TERMS, TERMS, define
 from indicators import analyse, label, prev_close
@@ -101,14 +101,14 @@ def detail(sym, where):
                             f"{last - pc:+,.2f} ({(last / pc - 1) * 100:+.1f}%) vs prev close",
                             help=TERMS["Previous close"])
                 head.caption(f"{intra['date']} · {hhmm(intra['times'][-1])}")
-                st.plotly_chart(intraday_chart(intra, pc), width="stretch",
+                st.plotly_chart(intraday_chart(intra, pc), theme=None, width="stretch",
                                 config={"displayModeBar": False}, key=f"ch_{where}")
         else:
             start = c[max(0, len(c) - 1 - RANGES[ss.rng])]
             head.metric(f"{name} · {sym}", f"{c[-1]:,.2f}",
                         f"{c[-1] - start:+,.2f} ({(c[-1] / start - 1) * 100:+.1f}%) past {ss.rng}")
             head.caption(f"As of {d['dates'][-1]}")
-            st.plotly_chart(daily_chart(d, a), width="stretch",
+            st.plotly_chart(daily_chart(d, a), theme=None, width="stretch",
                             config={"displayModeBar": False}, key=f"ch_{where}")
             m1, m2, _ = st.columns([1, 1, 2])
             m1.checkbox("50-day avg", value=ss.keep50, help=TERMS["50-day average"], key=f"cb50_{where}",
@@ -124,7 +124,7 @@ def detail(sym, where):
             define("Bullish / Bearish")
         st.markdown(f"<div style='display:flex;justify-content:space-between;align-items:center'>"
                     f"<span style='font-size:40px;font-weight:600;line-height:1'>{sc['score']:+d}</span>"
-                    f"<span style='background:{color};color:#0a2540;padding:3px 12px;border-radius:99px;"
+                    f"<span style='background:{color};color:{C.on_accent};padding:3px 12px;border-radius:99px;"
                     f"font-weight:700;font-size:13px'>{lab}</span></div>", unsafe_allow_html=True)
         st.progress((sc["score"] + 100) / 200)
         st.caption("Bearish −100 · · · +100 Bullish  ·  tap any line for what it means")
@@ -133,7 +133,7 @@ def detail(sym, where):
             c1, c2 = st.columns([5, 1], vertical_alignment="center", gap="small")
             with c1.popover(f"{p['l']} · {p['note']}", type="tertiary"):
                 define(term, how)
-            pc = SKY if p["pts"] > 0 else PINK if p["pts"] < 0 else MUTE
+            pc = C.up if p["pts"] > 0 else C.down if p["pts"] < 0 else C.mute
             c2.markdown(f"<div style='text-align:right;font-weight:700;color:{pc}'>{p['pts']:+d}</div>",
                         unsafe_allow_html=True)
         if bt["n"] < 5:

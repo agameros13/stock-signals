@@ -1,6 +1,7 @@
 """
-XGBoost forecast: predicts each stock's return over the next month (21 trading days)
-from its recent price behaviour, and tests itself honestly on years it never trained on.
+Next-month forecasts from several models (XGBoost, LightGBM, random forest, ridge regression),
+each trained on the same chart features and graded on the same recent years it never saw,
+next to a simple baseline that always predicts the average.
 
 This is an experiment, not a reliable predictor. Stock returns are mostly noise, and
 the out-of-sample test usually shows the model is only slightly better than (or no
@@ -12,6 +13,11 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 import xgboost as xgb
+
+try:  # optional: the app still works without it
+    import lightgbm as lgb
+except Exception:  # pragma: no cover
+    lgb = None
 
 from indicators import rsi
 
@@ -52,31 +58,91 @@ def build_features(c: pd.Series) -> pd.DataFrame:
     return f
 
 
-# Small, heavily regularised trees: with noisy data, a simple model overfits less.
-# (Uses XGBoost's own training API, so scikit-learn isn't needed.)
-PARAMS = {"objective": "reg:squarederror", "max_depth": 3, "eta": 0.03, "subsample": 0.8,
-          "colsample_bytree": 0.8, "min_child_weight": 20, "lambda": 1.0, "seed": 42, "nthread": 2}
-ROUNDS = 300
+# ---------------------------------------------------------------- models
+# Every model gets the same features, the same training years and the same unseen test years.
+# Settings are deliberately simple and heavily regularised: with noisy data, simple overfits less.
+
+def _xgb_fit(X, y):
+    params = {"objective": "reg:squarederror", "max_depth": 3, "eta": 0.03, "subsample": 0.8,
+              "colsample_bytree": 0.8, "min_child_weight": 20, "lambda": 1.0, "seed": 42, "nthread": 2}
+    return xgb.train(params, xgb.DMatrix(X, label=y), num_boost_round=300)
 
 
-def _fit(X: pd.DataFrame, y: pd.Series) -> xgb.Booster:
-    return xgb.train(PARAMS, xgb.DMatrix(X, label=y), num_boost_round=ROUNDS)
+def _rf_fit(X, y):
+    # XGBoost's built-in random-forest mode: 200 independent trees averaged in a single round
+    params = {"objective": "reg:squarederror", "num_parallel_tree": 200, "eta": 1.0, "max_depth": 6,
+              "subsample": 0.632, "colsample_bynode": 0.5, "min_child_weight": 20, "lambda": 1e-5,
+              "seed": 42, "nthread": 2}
+    return xgb.train(params, xgb.DMatrix(X, label=y), num_boost_round=1)
 
 
-def _predict(model: xgb.Booster, X: pd.DataFrame) -> np.ndarray:
+def _xgb_predict(model, X):
     return model.predict(xgb.DMatrix(X))
 
 
-def _importance(model: xgb.Booster, cols: list[str]) -> dict[str, float]:
-    """Share of the model's total gain from each feature (unused features get 0)."""
+def _xgb_importance(model, cols):
     gain = model.get_score(importance_type="gain")
-    total = sum(gain.values()) or 1.0
-    return {FEATURES[c]: float(gain.get(c, 0.0) / total) for c in cols}
+    return {c: gain.get(c, 0.0) for c in cols}
+
+
+def _lgb_fit(X, y):
+    params = {"objective": "regression", "learning_rate": 0.03, "num_leaves": 8, "max_depth": 3,
+              "min_data_in_leaf": 20, "feature_fraction": 0.8, "bagging_fraction": 0.8, "bagging_freq": 1,
+              "lambda_l2": 1.0, "seed": 42, "num_threads": 2, "verbose": -1}
+    return lgb.train(params, lgb.Dataset(X, label=y), num_boost_round=300)
+
+
+def _lgb_predict(model, X):
+    return model.predict(X)
+
+
+def _lgb_importance(model, cols):
+    return dict(zip(cols, model.feature_importance(importance_type="gain")))
+
+
+def _ridge_fit(X, y, alpha=10.0):
+    # Linear regression that shrinks weak signals toward zero (closed form, on standardised features)
+    mu, sd = X.mean(), X.std().replace(0, 1)
+    Z = ((X - mu) / sd).to_numpy()
+    w = np.linalg.solve(Z.T @ Z + alpha * np.eye(Z.shape[1]), Z.T @ (y.to_numpy() - y.mean()))
+    return {"mu": mu, "sd": sd, "w": w, "b": float(y.mean())}
+
+
+def _ridge_predict(model, X):
+    return ((X - model["mu"]) / model["sd"]).to_numpy() @ model["w"] + model["b"]
+
+
+def _ridge_importance(model, cols):
+    return dict(zip(cols, np.abs(model["w"])))
+
+
+MODELS = {  # key -> (label, fit, predict, importance)
+    "xgboost": ("XGBoost", _xgb_fit, _xgb_predict, _xgb_importance),
+    "lightgbm": ("LightGBM", _lgb_fit, _lgb_predict, _lgb_importance),
+    "rf": ("Random forest", _rf_fit, _xgb_predict, _xgb_importance),
+    "ridge": ("Ridge regression", _ridge_fit, _ridge_predict, _ridge_importance),
+}
+if lgb is None:
+    MODELS.pop("lightgbm")
+MODEL_LABELS = {k: v[0] for k, v in MODELS.items()}
+
+
+def _grade(pred, actual, baseline_pred):
+    """How a set of predictions did on the unseen years, next to the simple baseline."""
+    hit = float(np.mean(np.sign(pred) == np.sign(actual)))
+    up_share = float(np.mean(actual > 0))
+    baseline = max(up_share, 1 - up_share)  # best you'd do by always guessing the same direction
+    corr = float(np.corrcoef(pred, actual)[0, 1]) if np.std(pred) > 0 else 0.0
+    mae = float(np.mean(np.abs(pred - actual)))
+    base_mae = float(np.mean(np.abs(baseline_pred - actual)))
+    # 0 = no evidence the model helps; it must beat guessing by 2+ points to count
+    skill = max(0.0, corr) if hit > baseline + 0.02 else 0.0
+    return {"hit": hit, "baseline": baseline, "corr": corr, "mae": mae, "base_mae": base_mae, "skill": skill}
 
 
 @st.cache_data(ttl=86400, show_spinner=False)
 def train_forecast(sym: str, dates: tuple, closes: tuple) -> dict | None:
-    """Train, test on unseen later years, then retrain on everything and forecast next month."""
+    """Train every model, grade them on unseen later years, then retrain on everything and forecast."""
     c = pd.Series(closes, index=pd.to_datetime(list(dates)), dtype=float)
     f = build_features(c)
     cols = list(FEATURES)
@@ -89,30 +155,47 @@ def train_forecast(sym: str, dates: tuple, closes: tuple) -> dict | None:
     # horizon stops the training targets from overlapping the test period.
     split = int(len(labeled) * 0.8)
     train, test = labeled.iloc[:split - HORIZON], labeled.iloc[split:]
-    m = _fit(train[cols], train["target"])
-    pred, actual = _predict(m, test[cols]), test["target"].to_numpy()
-    hit = float(np.mean(np.sign(pred) == np.sign(actual)))
-    up_share = float(np.mean(actual > 0))
-    baseline = max(up_share, 1 - up_share)  # best you'd do by always guessing the same direction
-    corr = float(np.corrcoef(pred, actual)[0, 1]) if np.std(pred) > 0 else 0.0
-    # 0 = no evidence the model helps; it must beat guessing by 2+ points to count
-    skill = max(0.0, corr) if hit > baseline + 0.02 else 0.0
-
-    final = _fit(labeled[cols], labeled["target"])
+    actual = test["target"].to_numpy()
     latest = f.loc[has_features, cols].iloc[[-1]]
-    forecast = float(_predict(final, latest)[0])
+    step = max(1, len(test) // 250)  # keep the test chart light
+
+    # Baseline: always predict the average monthly return seen in training
+    base_train = float(train["target"].mean())
+    base_pred = np.full(len(test), base_train)
+
+    models = {}
+    for key, (label, fit, predict, importance) in MODELS.items():
+        try:
+            m = fit(train[cols], train["target"])
+            pred = np.asarray(predict(m, test[cols]), dtype=float)
+            final = fit(labeled[cols], labeled["target"])
+            imp = importance(final, cols)
+        except Exception:  # one model failing shouldn't break the page
+            continue
+        total = float(sum(imp.values())) or 1.0
+        models[key] = {
+            **_grade(pred, actual, base_pred),
+            "forecast": float(np.asarray(predict(final, latest), dtype=float)[0]),  # next-month log return
+            "importance": {FEATURES[k]: float(v) / total for k, v in imp.items()},
+            "test_pred": [float(v) for v in pred[::step]],
+        }
+    models["baseline"] = {**_grade(base_pred, actual, base_pred),
+                          "forecast": float(labeled["target"].mean()), "importance": {}, "test_pred": []}
 
     logr = np.log(c).diff().dropna()
-    step = max(1, len(test) // 250)  # keep the test chart light
     return {
-        "forecast": forecast,                       # next-month log return
-        "hit": hit, "baseline": baseline, "corr": corr, "skill": skill,
-        "n_test": len(test), "test_from": test.index[0].strftime("%b %Y"),
-        "importance": _importance(final, cols),
+        "models": models,
         "hist_return": float(logr.mean() * 252),    # average yearly log return
         "volatility": float(logr.std() * np.sqrt(252)),
         "years": len(c) / 252,
+        "n_test": len(test), "test_from": test.index[0].strftime("%b %Y"),
         "test_dates": [d.strftime("%Y-%m-%d") for d in test.index[::step]],
-        "test_pred": [float(v) for v in pred[::step]],
         "test_actual": [float(v) for v in actual[::step]],
     }
+
+
+def for_model(result: dict, key: str) -> dict:
+    """One model's view of a stock: its scores plus the shared history and test data."""
+    shared = {k: v for k, v in result.items() if k != "models"}
+    model = result["models"].get(key) or result["models"]["baseline"]
+    return {**shared, **model}

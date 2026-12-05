@@ -16,7 +16,7 @@ Code layout (all files sit next to each other):
     glossary.py     definitions shown when a term is tapped
     state.py        watchlist saving (WatchlistStore), selections, button actions
     charts.py       Plotly charts
-    theme.py        dark theme setup
+    theme.py        themes (Midnight, Graphite, Daylight, Sand), smooth scrolling
     market.py       market overview strip (Home tab)
     forecast.py     XGBoost next-month forecast and its out-of-sample test
     planner.py      wealth projection (Monte Carlo simulation)
@@ -33,7 +33,7 @@ st.set_page_config(page_title="Stock Signals", layout="wide")
 
 from plan_view import plan_view  # noqa: E402
 from state import VIEWS, init_state, refresh, ss  # noqa: E402
-from theme import ensure_theme_file, inject_css, light_theme_notice  # noqa: E402
+from theme import apply_theme, ensure_theme_file, inject_css, theme_picker  # noqa: E402
 from views import browse_view, glossary_footer, home_view  # noqa: E402
 
 APP_DIR = Path(__file__).parent
@@ -41,12 +41,14 @@ APP_DIR = Path(__file__).parent
 ensure_theme_file(APP_DIR)
 inject_css()
 init_state()
-light_theme_notice(APP_DIR)
+apply_theme()
 
-top_l, top_r = st.columns([3, 1], vertical_alignment="center")
+top_l, top_m, top_r = st.columns([4, 1, 1], vertical_alignment="center")
 with top_l:
     st.segmented_control("Page", VIEWS, key="view", label_visibility="collapsed")
-top_r.button("Refresh", on_click=refresh, width="stretch")
+top_m.button("Refresh", on_click=refresh, width="stretch")
+with top_r:
+    theme_picker()
 
 if ss.view == "Home":
     home_view()

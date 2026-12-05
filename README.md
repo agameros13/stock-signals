@@ -2,7 +2,7 @@
 
 A web app that tracks stocks, ETFs and mutual funds and scores each one on common technical signals: trend, momentum and RSI. You can see at a glance which ones are leaning bullish or bearish, and why.
 
-Built with **Python**, **Streamlit**, **yfinance** (Yahoo Finance data), **Plotly** and **XGBoost**. No API key needed.
+Built with **Python**, **Streamlit**, **yfinance** (Yahoo Finance data), **Plotly**, **XGBoost** and **LightGBM**. No API key needed.
 
 > ⚠️ For learning and research only. The signal score describes recent price behaviour; it does not predict the future and is not financial advice.
 
@@ -53,8 +53,14 @@ For every stock, the app replays the score over the past two years and checks ho
 - Build a basket of one or more stocks (equal or custom split)
 - Sliders for how much to put down, optional monthly additions, and how many years
 - A Monte Carlo projection showing the middle outcome and likely range, toned down toward a typical market return
-- An **XGBoost** model forecasts each stock's next-month return and is graded on recent years it never saw. It only nudges the first year of the projection if it beat simple guessing
+- Four models (**XGBoost**, **LightGBM**, **random forest**, **ridge regression**) forecast each stock's next-month return and are graded on recent years they never saw
+- **Which model predicts best?** compares them side by side against a simple baseline (always predict the average), and you choose which model drives the plan. A model only nudges the first year of the projection if it beat simple guessing
 - ⚠️ Not a reliable prediction: a learning tool only
+
+**Themes**
+- Four themes from the 🎨 Theme menu (top right): **Midnight** and **Graphite** (dark), **Daylight** and **Sand** (light)
+- Your choice is saved in the page link (`?theme=sand`), so it survives a refresh and can be shared
+- Smooth scrolling and gentle fade-ins throughout
 
 **Learn as you go**
 - An **About** section for each stock: what the company does, sector, market cap, P/E, EPS, dividend yield, beta and more
@@ -77,20 +83,21 @@ Run it from inside the project folder. It opens at `http://localhost:8501`.
 ```
 ├── app.py              # puts the page together (run this)
 ├── requirements.txt    # Python packages
+├── packages.txt        # system library LightGBM needs on Streamlit Cloud
 ├── .streamlit/
 │   └── config.toml     # dark theme
-├── config.py           # colours, ranges, sectors, market symbols
+├── config.py           # theme palettes, ranges, sectors, market symbols
 ├── data.py             # Yahoo Finance downloads (cached)
 ├── indicators.py       # moving averages, RSI, MACD, signal score, back-test
 ├── glossary.py         # definitions shown when a term is tapped
 ├── state.py            # watchlist saving (WatchlistStore), selections, button actions
 ├── charts.py           # Plotly charts
-├── theme.py            # dark theme, smooth scrolling and fade-ins
+├── theme.py            # 4 themes + Theme menu, smooth scrolling and fade-ins
 ├── market.py           # market overview strip
 ├── detail.py           # stock panel: chart, score, About section
 ├── tables.py           # watchlist and sector tables
 ├── views.py            # Home and Browse pages, glossary
-├── forecast.py         # XGBoost next-month forecast + out-of-sample test
+├── forecast.py         # XGBoost, LightGBM, random forest, ridge: forecasts + out-of-sample tests
 ├── planner.py          # wealth projection (Monte Carlo)
 └── plan_view.py        # My Plan tab
 ```

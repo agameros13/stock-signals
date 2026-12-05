@@ -4,7 +4,7 @@ from __future__ import annotations
 import pandas as pd
 import streamlit as st
 
-from config import FUTURES, INDEXES, LINE, MORE_MARKETS, MUTE, PINK, SKY
+from config import C, FUTURES, INDEXES, MORE_MARKETS
 from data import market_quotes
 from glossary import define
 
@@ -34,7 +34,7 @@ def tiles(items, quotes):
             continue
         ch = q["last"] - q["prev"]
         pc = ch / q["prev"] * 100
-        col = SKY if ch >= 0 else PINK
+        col = C.up if ch >= 0 else C.down
         val = f"{q['last']:.2f}%" if sym == "^TNX" else f"{q['last']:,.2f}"
         cells.append(f"<div class='mk'><div class='mk-n'>{nm}</div><div class='mk-v'>{val}</div>"
                      f"<div class='mk-c' style='color:{col}'>{'▲' if ch >= 0 else '▼'} {ch:+,.2f} ({pc:+.2f}%)</div>"
@@ -42,10 +42,11 @@ def tiles(items, quotes):
     return "<div class='mk-grid'>" + "".join(cells) + "</div>"
 
 
-MARKET_CSS = f"""<style>
+def market_css():
+    return f"""<style>
 .mk-grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:4px 0 10px}}
-.mk{{background:rgba(255,255,255,.04);border:1px solid {LINE};border-radius:12px;padding:10px 12px}}
-.mk-n{{font-size:13px;color:{MUTE}}}
+.mk{{background:{C.card};border:1px solid {C.line};border-radius:12px;padding:10px 12px}}
+.mk-n{{font-size:13px;color:{C.mute}}}
 .mk-v{{font-size:20px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.3}}
 .mk-c{{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;margin-bottom:4px;white-space:nowrap}}
 @media(max-width:640px){{.mk-grid{{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}}
@@ -67,8 +68,8 @@ def market_overview():
             return sum(v) / len(v) if v else None
 
         idx, fut = avg(INDEXES), avg(FUTURES)
-        mood = ("Up", SKY) if idx is not None and idx > 0.25 else \
-               ("Down", PINK) if idx is not None and idx < -0.25 else ("Mixed", MUTE)
+        mood = ("Up", C.up) if idx is not None and idx > 0.25 else \
+               ("Down", C.down) if idx is not None and idx < -0.25 else ("Mixed", C.mute)
         if fut is None:
             fut_line = ""
         elif is_open:
@@ -78,15 +79,15 @@ def market_overview():
             fut_line = f"Futures {'+' if fut >= 0 else ''}{fut:.2f}%, pointing to {way} open."
         status = "Market open" if is_open else "Market closed"
         st.markdown(
-            MARKET_CSS +
+            market_css() +
             f"<div style='display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-bottom:6px'>"
             f"<span style='font-size:20px;font-weight:600'>Market overview</span>"
-            f"<span style='background:{mood[1]};color:#0a2540;padding:2px 12px;border-radius:99px;"
+            f"<span style='background:{mood[1]};color:{C.on_accent};padding:2px 12px;border-radius:99px;"
             f"font-weight:700;font-size:13px'>Stocks: {mood[0]}"
             f"{f' {idx:+.2f}%' if idx is not None else ''}</span>"
-            f"<span style='color:{MUTE};font-size:13px'>{status} · {now:%a %b %d}, "
+            f"<span style='color:{C.mute};font-size:13px'>{status} · {now:%a %b %d}, "
             f"{now.strftime('%I:%M %p').lstrip('0')} ET</span></div>"
-            f"<div style='color:{MUTE};font-size:14px;margin-bottom:8px'>{fut_line}</div>",
+            f"<div style='color:{C.mute};font-size:14px;margin-bottom:8px'>{fut_line}</div>",
             unsafe_allow_html=True)
         st.markdown(tiles(INDEXES, quotes), unsafe_allow_html=True)
         st.markdown(tiles(FUTURES, quotes), unsafe_allow_html=True)
@@ -98,7 +99,7 @@ def market_overview():
         with more:
             if more.open:
                 mq = market_quotes([s for s, _ in MORE_MARKETS])
-                st.markdown(MARKET_CSS + tiles(MORE_MARKETS, mq), unsafe_allow_html=True)
+                st.markdown(market_css() + tiles(MORE_MARKETS, mq), unsafe_allow_html=True)
                 with st.popover("What are VIX and the 10-yr yield?", type="tertiary"):
                     define("VIX")
                     define("10-yr yield")

@@ -4,11 +4,12 @@ from __future__ import annotations
 import pandas as pd
 import streamlit as st
 
-from config import PINK, RANGES, SKY
+from config import C, RANGES
 from data import get_daily
 from glossary import TERMS
 from indicators import analyse, label
 from state import name_of, ss
+from theme import table_color
 
 
 def table_rows(symbols):
@@ -44,10 +45,11 @@ def selected_from(df, key):
 
 def show_table(df, key, cols):
     def col_change(v):
-        return "" if pd.isna(v) else f"color:{SKY if v >= 0 else PINK}"
+        return "" if pd.isna(v) else f"color:{table_color(C.up if v >= 0 else C.down)}"
 
     def col_signal(v):
-        return {"Bullish": f"color:{SKY};font-weight:600", "Bearish": f"color:{PINK};font-weight:600"}.get(v, "")
+        return {"Bullish": f"color:{table_color(C.up)};font-weight:600",
+                "Bearish": f"color:{table_color(C.down)};font-weight:600"}.get(v, "")
 
     styled = (df[cols].style
               .format({"Price": "{:,.2f}", "Chg $": "{:+,.2f}", "Chg %": "{:+.2f}%", "RSI": "{:.0f}"},

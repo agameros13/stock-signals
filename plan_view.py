@@ -4,13 +4,14 @@ from __future__ import annotations
 import pandas as pd
 import streamlit as st
 
-from charts import importance_chart, model_test_chart, plan_chart
-from config import MUTE, PINK, SECTOR_NAMES, SKY
+from charts import importance_chart, model_compare_chart, model_test_chart, plan_chart
+from config import C, SECTOR_NAMES
 from data import get_long
-from forecast import train_forecast
+from forecast import MODEL_LABELS, for_model, train_forecast
 from glossary import define
 from planner import MARKET_RETURN, MAX_RETURN, SHRINK, basket_history, expected_return, model_tilt, project
 from state import name_of, ss
+from theme import table_color
 
 MAX_STOCKS = 10
 
@@ -98,9 +99,13 @@ def plan_view():
                               help="The model only gets a say if it beat simple guessing on years it never "
                                    "saw, and then only in proportion to how well it did.")
 
-    # ------------------------------------------------------------ data + model
-    series, forecasts, failed = {}, {}, []
-    with st.spinner("Loading 10 years of prices and training XGBoost… (first time takes a few seconds per stock)"):
+    # ------------------------------------------------------------ data + models
+    algo = _keep("plan_algo", "xgboost")
+    if algo not in MODEL_LABELS:
+        algo = ss.plan_algo = "xgboost"
+    series, results, failed = {}, {}, []
+    with st.spinner("Loading 10 years of prices and training the models… "
+                    "(the first time takes a few seconds per stock)"):
         for s in basket:
             d = get_long(s)
             if "closes" not in d:
@@ -111,12 +116,13 @@ def plan_view():
                 failed.append(s)
                 continue
             series[s] = pd.Series(d["closes"], index=pd.to_datetime(d["dates"]))
-            forecasts[s] = fc
+            results[s] = fc
     if failed:
         st.warning(f"Left out {', '.join(failed)}: not enough price history (the model needs about 3+ years).")
     if not series:
         st.error("None of these stocks have enough history to plan with. Try others.")
         return
+    forecasts = {s: for_model(results[s], algo) for s in series}  # the model you picked
     weights = {s: weights[s] for s in series}
     wsum = sum(weights.values())
     weights = {s: w / wsum for s, w in weights.items()}
@@ -143,7 +149,7 @@ def plan_view():
                   help="8 out of 10 simulated futures ended inside this range.")
         c4.metric("Chance of ending ahead", f"{proj['prob_gain']:.0%}",
                   help="Share of simulated futures that ended above the money you put in.")
-        st.plotly_chart(plan_chart(proj), width="stretch", config={"displayModeBar": False}, key="plan_chart")
+        st.plotly_chart(plan_chart(proj), theme=None, width="stretch", config={"displayModeBar": False}, key="plan_chart")
         st.caption(f"Based on {hist['months']} months of basket history (since {hist['start']}): "
                    f"{hist['mu']:+.1%} a year on average, {hist['vol']:.0%} volatility. "
                    f"Projection uses {mu:+.1%} a year after toning down toward a typical market"
@@ -157,7 +163,11 @@ def plan_view():
 
     # ------------------------------------------------------------ 4. model
     with st.container(border=True):
-        st.markdown("#### 4. What the XGBoost model says about next month")
+        st.markdown(f"#### 4. What {MODEL_LABELS[algo]} says about next month")
+        st.segmented_control("Forecast model", list(MODEL_LABELS), default=algo, key="w_plan_algo",
+                             format_func=MODEL_LABELS.get, on_change=_pick_algo,
+                             help="Which model's forecast to show here and to use for the first-year "
+                                  "nudge in the projection. Section 5 compares them all.")
         rows = []
         for s, fc in forecasts.items():
             rows.append({"Stock": s, "Name": name_of(s), "Share": weights[s] * 100,
@@ -168,10 +178,11 @@ def plan_view():
         df = pd.DataFrame(rows)
 
         def color(v):
-            return "" if pd.isna(v) else f"color:{SKY if v >= 0 else PINK}"
+            return "" if pd.isna(v) else f"color:{table_color(C.up if v >= 0 else C.down)}"
 
         def verdict(v):
-            return f"color:{SKY};font-weight:600" if v == "Slight edge" else f"color:{MUTE}"
+            return (f"color:{table_color(C.up)};font-weight:600" if v == "Slight edge"
+                    else f"color:{table_color(C.mute)}")
 
         st.dataframe(df.style.format({"Share": "{:.0f}%", "Past yearly return": "{:+.1f}%",
                                       "Volatility": "{:.0f}%", "Model: next month": "{:+.1f}%",
@@ -190,8 +201,8 @@ def plan_view():
                              help="The model's guess for the return over the next 21 trading days.")})
         st.caption("Even an edge here is small and can vanish. A month's return is mostly luck.")
         q1, q2 = st.columns(2)
-        with q1.popover("What is XGBoost?", type="tertiary"):
-            define("XGBoost")
+        with q1.popover(f"What is {MODEL_LABELS[algo]}?", type="tertiary"):
+            define(MODEL_LABELS[algo])
         with q2.popover("How was it tested?", type="tertiary"):
             define("Out-of-sample test")
 
@@ -204,13 +215,16 @@ def plan_view():
                 st.caption(f"Tested on {fc['n_test']} trading days from {fc['test_from']} onward. "
                            f"Correlation between prediction and reality: {fc['corr']:+.2f} "
                            f"(0 = no relationship, 1 = perfect).")
-                st.plotly_chart(model_test_chart(fc), width="stretch", config={"displayModeBar": False},
+                st.plotly_chart(model_test_chart(fc), theme=None, width="stretch", config={"displayModeBar": False},
                                 key="plan_test_chart")
                 st.caption("If the blue line looks flat and doesn't track the grey line, the model "
                            "isn't predicting much, which is the usual result.")
                 st.markdown("**What the model looked at most**")
-                st.plotly_chart(importance_chart(fc["importance"]), width="stretch",
+                st.plotly_chart(importance_chart(fc["importance"]), theme=None, width="stretch",
                                 config={"displayModeBar": False}, key="plan_imp_chart")
+
+    # ------------------------------------------------------------ 5. compare models
+    _compare_models(results, weights, algo)
 
     with st.expander("How this plan is calculated"):
         st.markdown(f"""
@@ -219,9 +233,10 @@ def plan_view():
 2. **Toning it down.** Past winners rarely repeat their best years, so the basket's average yearly return
    is blended {SHRINK:.0%} history / {1 - SHRINK:.0%} market with a typical stock-market return of about
    {MARKET_RETURN:.0%} a year, and capped between −5% and +{MAX_RETURN:.0%}.
-3. **XGBoost.** For each stock, an XGBoost model learns from 12 chart features (returns, volatility, RSI,
-   MACD, moving averages, distance from the 52-week high) to predict the next month's return. It is graded on
-   the most recent ~20% of history it never saw. If it beat simply guessing the usual direction by at least 2 points, it may nudge
+3. **Models.** For each stock, four models (XGBoost, LightGBM, random forest and ridge regression) learn
+   from the same 12 chart features (returns, volatility, RSI, MACD, moving averages, distance from the 52-week
+   high) to predict the next month's return. Each is graded on the most recent ~20% of history it never saw,
+   next to a baseline that always predicts the average. The model you pick is the one used here. If it beat simply guessing the usual direction by at least 2 points, it may nudge
    the **first year** of the projection, scaled by how well it did. Otherwise it's ignored.
 4. **Simulation.** {3000:,} possible futures are simulated month by month with random ups and downs that
    match the basket's volatility. The chart shows the middle outcome and the ranges most futures fall in.
@@ -230,3 +245,96 @@ def plan_view():
 last 10 years. The past does not guarantee the future.
 """)
     st.caption("Not financial advice. For learning only.")
+
+
+def _pick_algo():
+    if ss.get("w_plan_algo"):  # tapping the active option again returns None: keep the old choice
+        ss.plan_algo = ss.w_plan_algo
+
+
+def _use_model(key):
+    ss.plan_algo = key
+    ss.pop("w_plan_algo", None)  # the switch in section 4 re-reads plan_algo
+
+
+def _compare_models(results, weights, algo):
+    """Section 5: every model graded on the same unseen years, averaged across the basket."""
+    keys = [*MODEL_LABELS, "baseline"]
+    rows = []
+    for k in keys:
+        per = {s: results[s]["models"][k] for s in results if k in results[s]["models"]}
+        if not per:
+            continue
+        w = {s: weights[s] for s in per}
+        tot = sum(w.values()) or 1.0
+        avg = lambda f: sum(w[s] * per[s][f] for s in per) / tot  # noqa: E731
+        edge = sum(1 for s in per if per[s]["skill"] > 0)
+        rows.append({"key": k, "Model": MODEL_LABELS.get(k, "Baseline: always the average"),
+                     "Direction right": avg("hit") * 100, "Always-up guess": avg("baseline") * 100,
+                     "Beat guessing by": (avg("hit") - avg("baseline")) * 100,
+                     "Correlation": avg("corr"),
+                     "Error vs baseline": (avg("mae") / avg("base_mae") - 1) * 100,
+                     "Basket next month": avg("forecast") * 100,
+                     "Edge on": "—" if k == "baseline" else f"{edge} of {len(per)}"})
+    df = pd.DataFrame(rows)
+    models = df[df["key"] != "baseline"]
+    best = models.sort_values(["Beat guessing by", "Correlation"], ascending=False).iloc[0] if len(models) else None
+
+    with st.container(border=True):
+        st.markdown("#### 5. Which model predicts best?")
+        st.caption(f"Every model got the same features, the same training years and the same unseen test "
+                   f"years{'' if len(results) == 1 else ', averaged across your basket by share'}. "
+                   f"Higher “Direction right” and lower “Error vs baseline” are better.")
+        st.plotly_chart(model_compare_chart(df), theme=None, width="stretch",
+                        config={"displayModeBar": False}, key="plan_compare_chart")
+
+        def color(v):
+            return "" if pd.isna(v) else f"color:{table_color(C.up if v >= 0 else C.down)}"
+
+        def err_color(v):  # negative error vs baseline = better
+            return "" if pd.isna(v) else f"color:{table_color(C.up if v < 0 else C.down)}"
+
+        show = df.drop(columns=["key"])
+        st.dataframe(show.style.format({"Direction right": "{:.1f}%", "Always-up guess": "{:.1f}%",
+                                        "Beat guessing by": "{:+.1f} pts", "Correlation": "{:+.2f}",
+                                        "Error vs baseline": "{:+.1f}%", "Basket next month": "{:+.1f}%"})
+                     .map(color, subset=["Beat guessing by", "Correlation", "Basket next month"])
+                     .map(err_color, subset=["Error vs baseline"]),
+                     hide_index=True, width="stretch",
+                     column_config={
+                         "Direction right": st.column_config.Column(
+                             help="How often the model called up vs down correctly on the unseen years."),
+                         "Beat guessing by": st.column_config.Column(
+                             help="Direction right minus the always-up guess, in percentage points. "
+                                  "Below +2 is within normal luck."),
+                         "Correlation": st.column_config.Column(
+                             help="How well the size of its predictions lined up with what happened. "
+                                  "0 = no relationship, 1 = perfect."),
+                         "Error vs baseline": st.column_config.Column(
+                             help="Average size of its mistakes compared with always predicting the "
+                                  "average. Negative means smaller mistakes than the baseline."),
+                         "Edge on": st.column_config.Column(
+                             help="On how many stocks in your basket it beat guessing by 2+ points.")})
+        if best is not None and best["Beat guessing by"] >= 2:
+            msg = (f"**{best['Model']}** did best on your basket, calling the direction right "
+                   f"{best['Direction right']:.0f}% of the time vs {best['Always-up guess']:.0f}% for always "
+                   f"guessing up. That's a small edge, and it may not last.")
+        elif best is not None:
+            msg = (f"**No model clearly beat simple guessing** on your basket. The best was "
+                   f"{best['Model']}, {best['Beat guessing by']:+.1f} points vs always guessing up, which is "
+                   f"within normal luck. This is the usual result for monthly stock returns.")
+        else:
+            msg = "No models could be trained for this basket."
+        st.info(msg)
+        if best is not None and best["key"] != algo:
+            st.button(f"Use {best['Model']} for my plan", on_click=_use_model, args=(best["key"],),
+                      key="use_best_model")
+        p1, p2, p3 = st.columns(3)
+        with p1.popover("LightGBM vs XGBoost?", type="tertiary"):
+            define("XGBoost")
+            define("LightGBM")
+        with p2.popover("Random forest and ridge?", type="tertiary"):
+            define("Random forest")
+            define("Ridge regression")
+        with p3.popover("What's the baseline?", type="tertiary"):
+            define("Baseline")

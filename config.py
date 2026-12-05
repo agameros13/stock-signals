@@ -1,7 +1,46 @@
-"""Constants: colours, chart ranges, sector lists and market symbols."""
+"""Constants: colour themes, chart ranges, sector lists and market symbols."""
 from __future__ import annotations
 
-SKY, PINK, MUTE, LINE = "#8fd3ff", "#ff5c8a", "#9db8d4", "#1f4468"
+import streamlit as st
+
+# ---------------------------------------------------------------- themes
+# up / down: price moves and bullish / bearish   accent: buttons, sliders, selected tabs
+# on_accent: text drawn on top of up/down/accent pills
+THEMES = {
+    "midnight": dict(label="Midnight", dark=True, bg="#0a2540", card="#0e2c4c", field="#123559",
+                     line="#1f4468", ink="#f2f7fc", mute="#9db8d4", up="#8fd3ff", down="#ff5c8a",
+                     accent="#8fd3ff", on_accent="#0a2540"),
+    "graphite": dict(label="Graphite", dark=True, bg="#121417", card="#1a1d22", field="#23272e",
+                     line="#2f343c", ink="#eef0f3", mute="#9ba4ae", up="#4ade80", down="#f87171",
+                     accent="#f5b942", on_accent="#121417"),
+    "daylight": dict(label="Daylight", dark=False, bg="#f6f9fc", card="#ffffff", field="#edf2f8",
+                     line="#d3dde8", ink="#0f2236", mute="#56697d", up="#0866c6", down="#c8174f",
+                     accent="#0866c6", on_accent="#ffffff"),
+    "sand": dict(label="Sand", dark=False, bg="#f4eee3", card="#fbf8f2", field="#ece3d3",
+                 line="#d9ccb6", ink="#2a2119", mute="#76685a", up="#2e7d4f", down="#b23a2b",
+                 accent="#8a5a2b", on_accent="#ffffff"),
+}
+DEFAULT_THEME = "midnight"
+
+
+def theme_key() -> str:
+    key = st.session_state.get("theme", DEFAULT_THEME)
+    return key if key in THEMES else DEFAULT_THEME
+
+
+class _Palette:
+    """C.up, C.bg, … always return the colour from the theme the viewer picked."""
+
+    def __getattr__(self, name):
+        return THEMES[theme_key()][name]
+
+
+C = _Palette()
+
+
+def rgba(hex_color: str, alpha: float) -> str:
+    r, g, b = (int(hex_color[i:i + 2], 16) for i in (1, 3, 5))
+    return f"rgba({r},{g},{b},{alpha})"
 
 
 RANGES = {"1D": 1, "1W": 5, "1M": 21, "3M": 63, "6M": 126, "1Y": 252}

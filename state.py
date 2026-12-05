@@ -6,7 +6,7 @@ from pathlib import Path
 
 import streamlit as st
 
-from config import DEFAULT_WATCH, SECTOR_NAMES
+from config import DEFAULT_THEME, DEFAULT_WATCH, SECTOR_NAMES, THEMES
 from data import _get_long, _market_quotes, get_daily, get_intraday, lookup_name
 
 ss = st.session_state
@@ -49,6 +49,9 @@ def init_state():
         ss.view, ss.rng, ss.sector = "Home", "6M", "Tech"
         ss.keep50 = ss.keep200 = True
     # segmented controls return None if the active option is tapped again
+    if "theme" not in ss:  # from the page link (?theme=sand), else the default
+        qp = st.query_params.get("theme", DEFAULT_THEME)
+        ss.theme = qp if qp in THEMES else DEFAULT_THEME
     if ss.get("view") not in (None, *VIEWS):  # e.g. "Watchlist" from an older version
         ss.view = "Home"
     for key, fallback in (("view", "Home"), ("rng", "6M"), ("sector", "Tech")):
