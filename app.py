@@ -21,6 +21,7 @@ Code layout (all files sit next to each other):
     forecast.py     XGBoost next-month forecast and its out-of-sample test
     planner.py      wealth projection (Monte Carlo simulation)
     plan_view.py    My Plan tab
+    plan_math.py    the formulas behind My Plan, step by step
     detail.py       stock panel: chart, score, About section
     tables.py       watchlist and sector tables
     views.py        Home and Browse pages, glossary
